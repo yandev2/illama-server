@@ -1,0 +1,63 @@
+# illama-server (Qwen3.5-2B) — Zero-Friction Docker Compose
+#
+# Cara jalankan (2 langkah saja):
+#   1. docker compose up -d
+#   2. Tunggu unduhan otomatis model (~1,34 GB, cukup 1x saja), lalu buka:
+#      - Built-in Chat UI : http://<IP-SERVER>:8083
+#      - OpenAI API       : http://<IP-SERVER>:8083/v1
+#
+# Ingin akselerasi GPU terintegrasi AMD Ryzen / Intel (Vulkan)? Jalankan dengan override:
+#   docker compose -f docker-compose.yml -f docker-compose.vulkan.yml up -d
+
+services:
+  illama-server:
+    image: ghcr.io/yandev2/illama-server:${ILLAMA_IMAGE_TAG:-latest}
+    # Untuk build lokal langsung dari Dockerfile repo ini, hapus komentar 2 baris berikut:
+    # build:
+    #   context: .
+    container_name: illama-server
+    restart: unless-stopped
+    ports:
+      - '${ILLAMA_PORT:-8083}:${LLAMA_PORT:-8083}'
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Asia/Jakarta}
+      - LLAMA_PORT=${LLAMA_PORT:-8083}
+      # Model & Auto-Download (cukup 1x unduh ke volume ./models)
+      - LLAMA_MODEL_FILE=${LLAMA_MODEL_FILE:-Qwen3.5-2B-UD-Q4_K_XL.gguf}
+      - LLAMA_MODEL_URL=${LLAMA_MODEL_URL:-https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-UD-Q4_K_XL.gguf}
+      - LLAMA_MODEL_ALIAS=${LLAMA_MODEL_ALIAS:-qwen3.5-2b}
+      - LLAMA_AUTO_DOWNLOAD=${LLAMA_AUTO_DOWNLOAD:-true}
+      # Konteks Panjang & Efisiensi RAM (32K token + KV Cache Q8_0 + Flash Attention)
+      - LLAMA_CTX_SIZE=${LLAMA_CTX_SIZE:-32768}
+      - LLAMA_PARALLEL=${LLAMA_PARALLEL:-2}
+      - LLAMA_THREADS=${LLAMA_THREADS:-auto}
+      - LLAMA_THREADS_BATCH=${LLAMA_THREADS_BATCH:-auto}
+      - LLAMA_BATCH_SIZE=${LLAMA_BATCH_SIZE:-512}
+      - LLAMA_UBATCH_SIZE=${LLAMA_UBATCH_SIZE:-256}
+      - LLAMA_GPU_LAYERS=${LLAMA_GPU_LAYERS:-0}
+      - LLAMA_FLASH_ATTN=${LLAMA_FLASH_ATTN:-on}
+      - LLAMA_CACHE_TYPE_K=${LLAMA_CACHE_TYPE_K:-q8_0}
+      - LLAMA_CACHE_TYPE_V=${LLAMA_CACHE_TYPE_V:-q8_0}
+      - LLAMA_CACHE_REUSE=${LLAMA_CACHE_REUSE:-256}
+      - LLAMA_SLOT_PROMPT_SIMILARITY=${LLAMA_SLOT_PROMPT_SIMILARITY:-0.5}
+      # Percakapan Sehari-hari (Opsi A: cepat & natural; aktifkan thinking kapan saja via env/API)
+      - LLAMA_ENABLE_THINKING=${LLAMA_ENABLE_THINKING:-false}
+      - LLAMA_REASONING_BUDGET=${LLAMA_REASONING_BUDGET:-512}
+      - LLAMA_TEMP=${LLAMA_TEMP:-0.7}
+      - LLAMA_TOP_P=${LLAMA_TOP_P:-0.85}
+      - LLAMA_TOP_K=${LLAMA_TOP_K:-20}
+      - LLAMA_MIN_P=${LLAMA_MIN_P:-0.05}
+      - LLAMA_REPEAT_PENALTY=${LLAMA_REPEAT_PENALTY:-1.05}
+      - LLAMA_PRESENCE_PENALTY=${LLAMA_PRESENCE_PENALTY:-0.2}
+      # Built-in Chat Web UI & Opsional API Key
+      - LLAMA_ENABLE_WEBUI=${LLAMA_ENABLE_WEBUI:-true}
+      - LLAMA_API_KEY=${LLAMA_API_KEY:-}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - LLAMA_EXTRA_ARGS=${LLAMA_EXTRA_ARGS:-}
+    volumes:
+      # Folder persisten untuk menyimpan file .gguf agar tidak diunduh ulang saat update container
+      - ${HOST_MODELS_PATH:-./models}:/models
+    mem_limit: ${ILLAMA_MEM_LIMIT:-4g}
+

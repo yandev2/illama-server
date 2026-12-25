@@ -1,0 +1,18 @@
+# Override Opsional: Aktifkan Akselerasi GPU AMD Ryzen (Vega iGPU) / Intel via Vulkan
+#
+# Jalankan dengan perintah:
+#   docker compose -f docker-compose.yml -f docker-compose.vulkan.yml up -d
+
+services:
+  illama-server:
+    image: ghcr.io/yandev2/illama-server:${ILLAMA_IMAGE_TAG:-latest}-vulkan
+    # Untuk build lokal varian Vulkan, hapus komentar 4 baris berikut:
+    # build:
+    #   context: .
+    #   args:
+    #     LLAMA_CPP_VARIANT: server-vulkan
+    devices:
+      - /dev/dri:/dev/dri
+    environment:
+      - LLAMA_GPU_LAYERS=${LLAMA_GPU_LAYERS:-99}
+

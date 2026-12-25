@@ -1,0 +1,14 @@
+# Konfigurasi rahasia lokal
+.env
+.env.local
+
+# File model GGUF berukuran besar (diunduh otomatis ke volume Docker ./models)
+models/*.gguf
+models/*.part
+models/*.bin
+
+# File sementara & OS
+*.log
+.DS_Store
+Thumbs.db
+
