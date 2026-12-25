@@ -156,13 +156,21 @@ else
   rm -f "$PART_PATH" 2>/dev/null || true
 fi
 
-# 5. Auto-detect CPU threads (optimal untuk Ryzen 5 4500U = 6 core fisik)
+# 5. Auto-detect CPU threads ramah termal untuk server laptop:
+#    Sisakan 2 core lega jika CPU >= 6 core (mis. Ryzen 5 4500U 6 core -> 4 threads: ~67% CPU,
+#    suhu jauh lebih adem, FileBackup tetap responsif, kecepatan token hampir identik karena bottleneck RAM bandwidth).
 CPU_CORES="$(nproc 2>/dev/null || echo 4)"
 if [[ "${LLAMA_THREADS,,}" == "auto" || -z "$LLAMA_THREADS" ]]; then
-  LLAMA_THREADS="$CPU_CORES"
+  if [[ "$CPU_CORES" -ge 6 ]]; then
+    LLAMA_THREADS="$((CPU_CORES - 2))"
+  elif [[ "$CPU_CORES" -ge 3 ]]; then
+    LLAMA_THREADS="$((CPU_CORES - 1))"
+  else
+    LLAMA_THREADS="$CPU_CORES"
+  fi
 fi
 if [[ "${LLAMA_THREADS_BATCH,,}" == "auto" || -z "$LLAMA_THREADS_BATCH" ]]; then
-  LLAMA_THREADS_BATCH="$CPU_CORES"
+  LLAMA_THREADS_BATCH="$LLAMA_THREADS"
 fi
 
 # Deteksi dukungan flag llama-server secara aman agar tahan pembaruan versi llama.cpp
@@ -196,18 +204,28 @@ if has_flag "--jinja"; then
   ARGS+=(--jinja)
 fi
 
-if has_flag "--chat-template-kwargs"; then
-  if is_truthy "$LLAMA_ENABLE_THINKING"; then
+if is_truthy "$LLAMA_ENABLE_THINKING"; then
+  if has_flag "--reasoning "; then
+    ARGS+=(--reasoning on)
+  fi
+  if has_flag "--chat-template-kwargs"; then
     ARGS+=(--chat-template-kwargs '{"enable_thinking":true}')
-  else
+  fi
+  if has_flag "--reasoning-budget" && [[ "$LLAMA_REASONING_BUDGET" =~ ^-?[0-9]+$ ]]; then
+    ARGS+=(--reasoning-budget "$LLAMA_REASONING_BUDGET")
+  fi
+else
+  # Matikan reasoning secara tegas di level server agar Qwen3.5-2B tidak berpikir ribuan token
+  # untuk sapaan singkat seperti "halo" (menjawab langsung < 1 detik!).
+  if has_flag "--reasoning "; then
+    ARGS+=(--reasoning off)
+  fi
+  if has_flag "--reasoning-budget"; then
+    ARGS+=(--reasoning-budget 0)
+  fi
+  if has_flag "--chat-template-kwargs"; then
     ARGS+=(--chat-template-kwargs '{"enable_thinking":false}')
   fi
-fi
-
-if has_flag "--reasoning-budget" && [[ "$LLAMA_REASONING_BUDGET" =~ ^-?[0-9]+$ ]]; then
-  # Terapkan batas reasoning budget agar baik mode default maupun opt-in per-request
-  # (`enable_thinking: true` via API) tidak pernah terjebak infinite thinking loop.
-  ARGS+=(--reasoning-budget "$LLAMA_REASONING_BUDGET")
 fi
 
 case "${LLAMA_FLASH_ATTN,,}" in
