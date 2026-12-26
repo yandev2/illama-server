@@ -6,6 +6,9 @@
 models/*.gguf
 models/*.part
 models/*.bin
+finetune/outputs/
+finetune/*.gguf
+finetune/__pycache__/
 
 # File sementara & OS
 *.log

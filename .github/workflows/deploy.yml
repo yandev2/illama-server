@@ -233,7 +233,7 @@ jobs:
               AUTO_UID="1000"
               AUTO_GID="1000"
             fi
-            printf 'PUID=%s\nPGID=%s\nTZ=Asia/Jakarta\nILLAMA_PORT=8083\nLLAMA_PORT=8083\nHOST_MODELS_PATH=./models\nILLAMA_MEM_LIMIT=4g\nLLAMA_CTX_SIZE=32768\nLLAMA_PARALLEL=2\nLLAMA_ENABLE_THINKING=false\n' "\$AUTO_UID" "\$AUTO_GID" > .env
+            printf 'PUID=%s\nPGID=%s\nTZ=Asia/Jakarta\nILLAMA_PORT=8083\nLLAMA_PORT=8083\nHOST_MODELS_PATH=./models\nILLAMA_MEM_LIMIT=4500m\nLLAMA_ROUTER_MODE=true\nLLAMA_MODELS_MAX=1\nLLAMA_CTX_SIZE=16384\nLLAMA_PARALLEL=1\nLLAMA_ENABLE_THINKING=false\n' "\$AUTO_UID" "\$AUTO_GID" > .env
             chmod 600 .env
           fi
 

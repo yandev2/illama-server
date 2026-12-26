@@ -27,6 +27,8 @@ PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
 LLAMA_HOST="${LLAMA_HOST:-0.0.0.0}"
 LLAMA_PORT="${LLAMA_PORT:-8083}"
+LLAMA_ROUTER_MODE="${LLAMA_ROUTER_MODE:-true}"
+LLAMA_MODELS_MAX="${LLAMA_MODELS_MAX:-1}"
 LLAMA_MODEL_DIR="${LLAMA_MODEL_DIR:-/models}"
 LLAMA_MODEL_FILE="${LLAMA_MODEL_FILE:-Qwen3.5-2B-UD-Q4_K_XL.gguf}"
 LLAMA_MODEL_URL="${LLAMA_MODEL_URL:-https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-UD-Q4_K_XL.gguf}"
@@ -65,6 +67,7 @@ HF_TOKEN="${HF_TOKEN:-}"
 [[ "$LLAMA_PORT" =~ ^[0-9]+$ ]] || die "LLAMA_PORT ($LLAMA_PORT) harus berupa angka port valid."
 [[ "$LLAMA_CTX_SIZE" =~ ^[0-9]+$ ]] || die "LLAMA_CTX_SIZE ($LLAMA_CTX_SIZE) harus berupa bilangan bulat positif."
 [[ "$LLAMA_PARALLEL" =~ ^[0-9]+$ && "$LLAMA_PARALLEL" -ge 1 ]] || die "LLAMA_PARALLEL ($LLAMA_PARALLEL) minimal 1."
+[[ "$LLAMA_MODELS_MAX" =~ ^[0-9]+$ && "$LLAMA_MODELS_MAX" -ge 1 ]] || die "LLAMA_MODELS_MAX ($LLAMA_MODELS_MAX) minimal 1."
 [[ "$LLAMA_MODEL_FILE" != *"/"* && "$LLAMA_MODEL_FILE" != *".."* ]] || die "LLAMA_MODEL_FILE ($LLAMA_MODEL_FILE) tidak boleh mengandung path traversal."
 
 # Deteksi lokasi binary llama-server secara dinamis
@@ -111,10 +114,24 @@ chown "${PUID}:${PGID}" "$LLAMA_MODEL_DIR" 2>/dev/null || true
 MODEL_PATH="${LLAMA_MODEL_DIR%/}/${LLAMA_MODEL_FILE}"
 PART_PATH="${MODEL_PATH}.part"
 
-# 4. Auto-download model GGUF sekali saja (atomic + resume-safe) bila belum ada di volume /models
-if [[ ! -s "$MODEL_PATH" ]]; then
+# 4. Auto-download model GGUF default sekali saja (atomic + resume-safe):
+#    - Pada Router Mode: hanya unduh jika folder /models masih 100% kosong (0 file .gguf).
+#    - Pada Single-Model Mode: unduh jika $MODEL_PATH belum ada.
+NEED_DOWNLOAD="false"
+if is_truthy "$LLAMA_ROUTER_MODE"; then
+  EXISTING_GGUF_COUNT="$(find "$LLAMA_MODEL_DIR" -maxdepth 2 -type f -name '*.gguf' 2>/dev/null | wc -l | tr -d '[:space:]')"
+  if [[ "${EXISTING_GGUF_COUNT:-0}" -eq 0 ]]; then
+    NEED_DOWNLOAD="true"
+  else
+    log "Router Mode mendeteksi ${EXISTING_GGUF_COUNT} file model .gguf di ${LLAMA_MODEL_DIR}."
+  fi
+elif [[ ! -s "$MODEL_PATH" ]]; then
+  NEED_DOWNLOAD="true"
+fi
+
+if [[ "$NEED_DOWNLOAD" == "true" ]]; then
   if ! is_truthy "$LLAMA_AUTO_DOWNLOAD"; then
-    die "File model '$MODEL_PATH' tidak ditemukan dan LLAMA_AUTO_DOWNLOAD=false."
+    die "Tidak ada file model GGUF di '$LLAMA_MODEL_DIR' dan LLAMA_AUTO_DOWNLOAD=false."
   fi
   [[ -n "$LLAMA_MODEL_URL" ]] || die "LLAMA_MODEL_URL kosong sehingga model tidak dapat diunduh."
 
@@ -180,9 +197,26 @@ has_flag() {
   [[ "$HELP_TEXT" == *"$1"* ]]
 }
 
-ARGS=(
-  --model "$MODEL_PATH"
-  --alias "$LLAMA_MODEL_ALIAS"
+ARGS=()
+ACTIVE_MODE="single"
+
+if is_truthy "$LLAMA_ROUTER_MODE" && has_flag "--models-dir"; then
+  ACTIVE_MODE="router"
+  ARGS+=(--models-dir "$LLAMA_MODEL_DIR")
+  if has_flag "--models-max"; then
+    ARGS+=(--models-max "$LLAMA_MODELS_MAX")
+  fi
+else
+  if is_truthy "$LLAMA_ROUTER_MODE"; then
+    log "PERINGATAN: Binary llama-server ini belum mendukung --models-dir; fallback ke mode single-model."
+  fi
+  ARGS+=(
+    --model "$MODEL_PATH"
+    --alias "$LLAMA_MODEL_ALIAS"
+  )
+fi
+
+ARGS+=(
   --host "$LLAMA_HOST"
   --port "$LLAMA_PORT"
   --ctx-size "$LLAMA_CTX_SIZE"
@@ -275,6 +309,6 @@ if [[ "$#" -gt 0 ]]; then
   ARGS+=("$@")
 fi
 
-log "Menjalankan $LLAMA_BIN (model=${LLAMA_MODEL_ALIAS}, ctx=${LLAMA_CTX_SIZE}, parallel=${LLAMA_PARALLEL}, threads=${LLAMA_THREADS}, gpu_layers=${LLAMA_GPU_LAYERS}, thinking=${LLAMA_ENABLE_THINKING}, port=${LLAMA_PORT})"
+log "Menjalankan $LLAMA_BIN (mode=${ACTIVE_MODE}, models_max=${LLAMA_MODELS_MAX}, ctx=${LLAMA_CTX_SIZE}, parallel=${LLAMA_PARALLEL}, threads=${LLAMA_THREADS}, gpu_layers=${LLAMA_GPU_LAYERS}, thinking=${LLAMA_ENABLE_THINKING}, port=${LLAMA_PORT})"
 
 exec gosu llama "$LLAMA_BIN" "${ARGS[@]}"

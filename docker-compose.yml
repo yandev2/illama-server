@@ -24,7 +24,10 @@ services:
       - PGID=${PGID:-1000}
       - TZ=${TZ:-Asia/Jakarta}
       - LLAMA_PORT=${LLAMA_PORT:-8083}
-      # Model & Auto-Download (cukup 1x unduh ke volume ./models)
+      # Multi-Model Router Mode (baca semua file .gguf di ./models, maks 1 model aktif di RAM secara LRU)
+      - LLAMA_ROUTER_MODE=${LLAMA_ROUTER_MODE:-true}
+      - LLAMA_MODELS_MAX=${LLAMA_MODELS_MAX:-1}
+      # Model Default & Auto-Download (hanya unduh jika folder models masih kosong / mode single-model)
       - LLAMA_MODEL_FILE=${LLAMA_MODEL_FILE:-Qwen3.5-2B-UD-Q4_K_XL.gguf}
       - LLAMA_MODEL_URL=${LLAMA_MODEL_URL:-https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-UD-Q4_K_XL.gguf}
       - LLAMA_MODEL_ALIAS=${LLAMA_MODEL_ALIAS:-qwen3.5-2b}
